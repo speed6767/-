@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自行車爬坡時間計算器</title>
+
+<style>
+*{
+    box-sizing:border-box;
+    font-family:"Microsoft JhengHei",sans-serif;
+}
+
+body{
+    margin:0;
+    padding:20px;
+    background:#111827;
+    color:white;
+}
+
+h1{
+    text-align:center;
+    margin-bottom:10px;
+}
+
+.desc{
+    max-width:1200px;
+    margin:auto;
+    background:#1f2937;
+    padding:20px;
+    border-radius:18px;
+    line-height:1.8;
+    color:#d1d5db;
+    margin-bottom:25px;
+}
+
+.container{
+    max-width:1200px;
+    margin:auto;
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+    gap:20px;
+}
+
+.card{
+    background:#1f2937;
+    padding:22px;
+    border-radius:18px;
+    box-shadow:0 0 15px rgba(0,0,0,.3);
+}
+
+.card h2{
+    margin-top:0;
+    color:#60a5fa;
+}
+
+label{
+    display:block;
+    margin-top:14px;
+    margin-bottom:6px;
+    color:#d1d5db;
+    font-size:14px;
+}
+
+input,select{
+    width:100%;
+    padding:12px;
+    border:none;
+    border-radius:10px;
+    background:#374151;
+    color:white;
+    font-size:15px;
+}
+
+button{
+    width:100%;
+    margin-top:25px;
+    padding:15px;
+    border:none;
+    border-radius:12px;
+    background:#2563eb;
+    color:white;
+    font-size:18px;
+    cursor:pointer;
+    transition:.2s;
+}
+
+button:hover{
+    background:#1d4ed8;
+}
+
+.result{
+    margin-top:20px;
+    background:#111827;
+    padding:18px;
+    border-radius:14px;
+    line-height:1.8;
+}
+
+.big{
+    font-size:30px;
+    color:#34d399;
+    font-weight:bold;
+    margin-bottom:10px;
+}
+
+.note{
+    font-size:13px;
+    color:#9ca3af;
+    line-height:1.7;
+}
+
+/* 用於隱藏特定欄位的樣式 */
+.hidden {
+    display: none;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🚴 自行車物理模型時間計算器</h1>
+
+<div class="desc">
+本計算器採用標準自行車物理阻力公式（重力 + 滾動阻力 + 空氣阻力），並透過數值逼近逆推真實車速。對標 PowerTap P1 雙邊測量數據。<br><br>
+
+選擇計時車後會預設最空力配置。若要改變配置，請先將車種改回其他類型。<br>
+風向：「+」順風（減少相對風速）、「-」逆風（增加相對風速）。
+</div>
+
+<div class="container">
+
+<div class="card">
+
+<h2>輸入資料</h2>
+
+<label>體重 (kg)</label>
+<input type="number" id="weight" value="65">
+
+<label>車重 (kg)</label>
+<input type="number" id="bikeWeight" value="8">
+
+<label>裝備重量 (kg)</label>
+<input type="number" id="gearWeight" value="1">
+
+<label>路線距離 (km)</label>
+<input type="number" id="distance" value="10">
+
+<label>總爬升 (m)</label>
+<input type="number" id="elevation" value="800">
+
+<label>目標功率 (W)</label>
+<input type="number" id="power" value="250">
+
+<label>風速 (km/h)</label>
+<input type="number" id="wind" value="0">
+
+<label>風向</label>
+<select id="windDir">
+    <option value="1">+ 順風</option>
+    <option value="-1">- 逆風</option>
+</select>
+
+<label>車種</label>
+<select id="bikeType">
+    <option value="road">爬坡/純公路車</option>
+    <option value="aero">空力車 (Aero Bike)</option>
+    <option value="allrounder">全能車 (All-Rounder)</option>
+    <option value="tt">計時車</option>
+    <option value="gravel">Gravel</option>
+</select>
+
+<label>騎乘姿勢</label>
+<select id="position">
+    <option value="normal">一般姿勢</option>
+    <option value="aero">空力姿勢</option>
+    <option value="tt">計時姿勢</option>
+</select>
+
+<label>輪組</label>
+<select id="wheel">
+    <option value="normal">一般輪組 (預設 38mm)</option>
+    <option value="deep">高框輪 (自訂框高)</option>
+    <option value="disc">碟輪 (預設最大 80mm)</option>
+</select>
+
+<div id="rimDepthContainer" class="hidden">
+    <label>框高 (mm)</label>
+    <input type="number" id="rimDepth" value="45">
+</div>
+
+<label>大盤齒數</label>
+<input type="text" id="chainring" value="50-34">
+
+<label>飛輪齒數</label>
+<input type="text" id="cassette" value="11-30">
+
+<button onclick="calculate()">
+開始計算
+</button>
+
+<div class="result" id="result">
+等待計算...
+</div>
+
+</div>
+
+</div>
+
+<script>
+
+function calculate(){
+    // 讀取輸入數值
+    let weight = parseFloat(document.getElementById("weight").value);
+    let bikeWeight = parseFloat(document.getElementById("bikeWeight").value);
+    let gearWeight = parseFloat(document.getElementById("gearWeight").value);
+    let distance = parseFloat(document.getElementById("distance").value);
+    let elevation = parseFloat(document.getElementById("elevation").value);
+    let power = parseFloat(document.getElementById("power").value);
+    let wind = parseFloat(document.getElementById("wind").value) / 3.6; // 轉換為 m/s
+    let windDir = parseFloat(document.getElementById("windDir").value);
+    let bikeType = document.getElementById("bikeType").value;
+    let position = document.getElementById("position").value;
+    let wheel = document.getElementById("wheel").value;
+    
+    // 根據輪組決定實際計算使用的框高值
+    let rimDepth = 38; // 一般輪組默認 38
+    if (wheel === "deep") {
+        rimDepth = parseFloat(document.getElementById("rimDepth").value);
+    } else if (wheel === "disc") {
+        rimDepth = 80; // 碟輪默認最大值 80
+    }
+
+    // 總系統質量與物理常數
+    let totalMass = weight + bikeWeight + gearWeight;
+    const g = 9.80665;     // 重力加速度
+    const rho = 1.204;     // 空氣密度 (海平面 20°C)
+    const loss = 0.03;     // 傳動系統損耗 (約 3%)
+    let effectivePower = power * (1 - loss); // 實際傳導到後輪的功率
+
+    // 計算平均坡度
+    let distanceMeters = distance * 1000;
+    let gradient = distanceMeters > 0 ? elevation / distanceMeters : 0;
+    let alpha = Math.atan(gradient); // 坡度弧度
+
+    // 基礎風阻係數 CdA 設定
+    let CdA = 0.32; // 公路車一般姿勢基礎值
+    if (position === "aero") CdA = 0.28;
+    if (position === "tt") CdA = 0.22;
+    
+    // 車種對風阻的微調
+    if (bikeType === "aero") CdA -= 0.02;       // 空力車管型大幅優化空力
+    if (bikeType === "allrounder") CdA -= 0.01; // 全能車稍帶空力優勢
+    if (bikeType === "gravel") CdA += 0.03;     // Gravel 車手把與胎寬較寬增加風阻
+
+    // 框高與輪組對 CdA 的修正
+    if (wheel === "deep") {
+        CdA -= (rimDepth * 0.0004); 
+    } else if (wheel === "disc") {
+        CdA -= 0.03; 
+    }
+    if (CdA < 0.18) CdA = 0.18; // 設定物理極限下限值
+
+    // 滾動阻力係數 Crr 設定
+    let Crr = 0.004; // 高階公路車胎
+    if (bikeType === "gravel") Crr = 0.006; // 顆粒粗胎
+
+    // 相對風速 (逆風為正，順風為負)
+    let headwind = wind * (-windDir); 
+
+    // 使用牛頓迭代法求解高階方程式
+    let v = 5.0; // 迭代初始猜測值 (m/s)
+    for (let i = 0; i < 100; i++) {
+        let F_g_r = totalMass * g * Math.sin(alpha) + totalMass * g * Math.cos(alpha) * Crr;
+        let v_rel = v + headwind;
+        
+        let F_aero = 0.5 * rho * CdA * v_rel * Math.abs(v_rel); 
+        
+        let f = v * (F_g_r + F_aero) - effectivePower;
+        let df = F_g_r + F_aero + v * (rho * CdA * Math.abs(v_rel));
+        
+        let delta = f / df;
+        v = v - delta;
+        if (Math.abs(delta) < 1e-5) break;
+    }
+
+    // 轉換車速回 km/h
+    let speed = v * 3.6;
+
+    // 極端情況安全機制
+    if (speed < 3.0) speed = 3.0;
+
+    // 計算時間
+    let hours = distance / speed;
+    let h = Math.floor(hours);
+    let m = Math.floor((hours - h) * 60);
+    let s = Math.round((((hours - h) * 60) - m) * 60);
+    if (s === 60) { m++; s = 0; }
+    if (m === 60) { h++; m = 0; }
+
+    // 爬升率 VAM
+    let vam = hours > 0 ? elevation / hours : 0;
+
+    // 踏頻與齒比估算
+    let cadence = gradient >= 0.04 ? 80 : 90;
+    const wheelCircumference = 2.11; 
+    let gearRatio = (speed * 1000 / 60) / (cadence * wheelCircumference);
+
+    // 輸出顯示結果
+    document.getElementById("result").innerHTML = `
+        <div class="big">
+            ${h} 小時 ${m} 分 ${s} 秒
+        </div>
+        平均速度：${speed.toFixed(1)} km/h<br>
+        平均坡度：${(gradient * 100).toFixed(1)} %<br>
+        VAM (爬升率)：${vam.toFixed(0)} m/h<br>
+        建議踏頻：${cadence} rpm<br>
+        推估所需齒比：${gearRatio.toFixed(2)}<br><br>
+        <div class="note">
+            總系統重量：${totalMass.toFixed(1)} kg<br>
+            功重比 (推重比)：${(power / weight).toFixed(2)} W/kg<br>
+            計算模型常數：CdA = ${CdA.toFixed(3)} | Crr = ${Crr} | 計算框高 = ${rimDepth} mm
+        </div>
+    `;
+}
+
+// 監聽輪組切換：控制框高欄位顯示與隱藏
+document.getElementById("wheel").addEventListener("change", function(){
+    let rimContainer = document.getElementById("rimDepthContainer");
+    if (this.value === "deep") {
+        rimContainer.classList.remove("hidden"); // 只有高框輪顯示
+    } else {
+        rimContainer.classList.add("hidden");    // 一般輪組與碟輪隱藏
+    }
+});
+
+// 計時車聯動自動配置
+document.getElementById("bikeType").addEventListener("change", function(){
+    let bike = this.value;
+    let position = document.getElementById("position");
+    let wheel = document.getElementById("wheel");
+    let rimContainer = document.getElementById("rimDepthContainer");
+
+    if(bike === "tt"){
+        position.value = "tt";
+        wheel.value = "disc";
+        position.disabled = true;
+        wheel.disabled = true;
+        rimContainer.classList.add("hidden"); // 碟輪不需要顯示框高
+    }else{
+        position.disabled = false;
+        wheel.disabled = false;
+        // 如果切換回別的車，根據當前輪組決定要不要顯示框高
+        if (wheel.value === "deep") {
+            rimContainer.classList.remove("hidden");
+        } else {
+            rimContainer.classList.add("hidden");
+        }
+    }
+});
+</script>
+
+</body>
+</html>
